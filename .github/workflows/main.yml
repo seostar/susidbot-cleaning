@@ -25,7 +25,10 @@ jobs:
       - uses: actions/setup-python@v6
         with: {python-version: '3.11'}
         
-      - run: pip install pyTelegramBotAPI pytz requests
+      - name: Install Fonts & Dependencies
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-ubuntu fonts-dejavu-core
+          pip install pyTelegramBotAPI pytz requests Pillow
       
       - name: Run Bot
         env:
