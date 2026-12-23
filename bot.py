@@ -74,15 +74,34 @@ def scan_chat(config, history, now):
     active_apps = [str(a) for a in config.get('active_apartments', [])]
     valid_triggers = ['опл', 'спла', 'скин', 'перек', '✅', '➕', 'плюс', 'грн', 'за']
     
-    print("🔍 Сканую чат (останні 100 повідомлень)...")
+    print("🔍 Сканую чат (всі нові повідомлення)...")
     
     try:
-        updates = bot.get_updates(limit=100, timeout=10)
-        for u in reversed(updates):
-            if not u.message or u.message.chat.id != CHAT_ID:
+        all_updates = []
+        offset = None
+
+        while True:
+            batch = bot.get_updates(offset=offset, limit=100, timeout=5)
+            if not batch:
+                break
+            all_updates.extend(batch)
+            offset = batch[-1].update_id + 1
+            if len(batch) < 100:
+                break
+
+        print(f"📥 Отримано оновлень: {len(all_updates)}")
+
+        for u in all_updates:
+            msg_obj = u.message or u.edited_message
+            if not msg_obj or msg_obj.chat.id != CHAT_ID:
+                continue
+            if msg_obj.from_user and msg_obj.from_user.is_bot:
                 continue
             
-            text = (u.message.text or "").lower()
+            text = (msg_obj.text or msg_obj.caption or "").lower().strip()
+            if not text:
+                continue
+
             found_apps = []
             words = re.findall(r'\d+', text)
             for w in words:
@@ -92,9 +111,11 @@ def scan_chat(config, history, now):
             if not found_apps:
                 continue
 
-            is_payment = any(t in text for t in valid_triggers)
-            if not is_payment and len(text) < 10: 
-                is_payment = True 
+            is_payment = (
+                any(t in text for t in valid_triggers)
+                or bool(re.search(r'(\d+\s*\+|\+\s*\d+)', text))
+                or len(text) < 10
+            )
             
             if is_payment:
                 target_keys = []
@@ -112,7 +133,7 @@ def scan_chat(config, history, now):
                 
                 if explicit_months:
                     for m in explicit_months:
-                        y = current_billing_y
+                        y = now.year
                         if now.month == 12 and m < 6: y += 1 
                         if now.month < 6 and m > 9: y -= 1 
                         target_keys.append(f"{m:02d}-{y}")
@@ -134,6 +155,9 @@ def scan_chat(config, history, now):
                         if app not in history[key]:
                             history[key].append(app)
                             print(f"💰 Зараховано: кв. {app} за період {key}")
+
+        if offset is not None:
+            bot.get_updates(offset=offset, limit=1, timeout=0)
 
     except Exception as e:
         print(f"⚠️ Помилка сканування: {e}")
